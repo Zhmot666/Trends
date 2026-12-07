@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${OOT_PORT:-8000}:8000"
     volumes:
       - oot_data:/data
     environment:

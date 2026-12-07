@@ -14,6 +14,23 @@ USERS="${OOT_USERS:-}"
 
 say() { echo "[deploy] $*"; }
 
+# ---------- 0. Занятость портов хоста ----------
+# Сервер может уже иметь другие контейнеры: проверяем порты ДО запуска.
+# Базовый профиль: OOT_PORT (8000). HTTPS-профиль: OOT_HTTP_PORT (80), OOT_HTTPS_PORT (443).
+port_in_use() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
+if [ -n "$OOT_HOST" ]; then
+  PORTS_CHECK=("${OOT_HTTP_PORT:-80}" "${OOT_HTTPS_PORT:-443}")
+else
+  PORTS_CHECK=("${OOT_PORT:-8000}")
+fi
+for p in "${PORTS_CHECK[@]}"; do
+  if port_in_use "$p"; then
+    say "ОШИБКА: порт $p уже занят на сервере (другим сервисом)."
+    say "Освободите его или задайте свободный: OOT_PORT (HTTP) / OOT_HTTP_PORT, OOT_HTTPS_PORT (HTTPS)."
+    exit 1
+  fi
+done
+
 # ---------- 1. Системные пакеты ----------
 say "Проверяю системные пакеты (git, docker)..."
 export DEBIAN_FRONTEND=noninteractive
@@ -81,9 +98,9 @@ fi
 
 # ---------- 6. HTTP-проверка ----------
 if [ -n "$OOT_HOST" ]; then
-  probe="https://${OOT_HOST}/"
+  probe="https://${OOT_HOST}:${OOT_HTTPS_PORT:-443}/"
 else
-  probe="http://localhost:8000/"
+  probe="http://localhost:${OOT_PORT:-8000}/"
 fi
 if curl -fsSk -o /dev/null "$probe"; then
   say "HTTP-проверка: ОК ($probe)"

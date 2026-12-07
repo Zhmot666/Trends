@@ -1,5 +1,7 @@
 # Запуск: docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 # Имя сайта: переменная OOT_HOST (по умолчанию localhost), например $env:OOT_HOST="oot.example.local"
+# Порты хоста: OOT_HTTPS_PORT (по умолчанию 443), OOT_HTTP_PORT (по умолчанию 80) —
+# поменяйте, если 80/443 заняты другими контейнерами на этом сервере
 services:
   oot:
     ports: !reset []
@@ -12,8 +14,8 @@ services:
     image: caddy:2
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "${OOT_HTTP_PORT:-80}:80"
+      - "${OOT_HTTPS_PORT:-443}:443"
     environment:
       OOT_HOST: ${OOT_HOST:-localhost}
     volumes:
