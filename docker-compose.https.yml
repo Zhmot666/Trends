@@ -1,0 +1,27 @@
+# Запуск: docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+# Имя сайта: переменная OOT_HOST (по умолчанию localhost), например $env:OOT_HOST="oot.example.local"
+services:
+  oot:
+    ports: !reset []
+    expose:
+      - "8000"
+    environment:
+      OOT_COOKIE_SECURE: "1"
+      OOT_TRUST_PROXY: "1"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      OOT_HOST: ${OOT_HOST:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - oot
+volumes:
+  caddy_data:
+  caddy_config:

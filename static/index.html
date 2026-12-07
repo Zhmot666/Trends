@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OOT Web</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<div id="login" hidden>
+  <form id="login-form"><h1>OOT Web</h1><div class="hint">Оценка трендов: критерии 6/14/15 точек, ±3σ</div>
+    <label>Логин <input id="l-user" autocomplete="username" required></label>
+    <label>Пароль <input id="l-pass" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Войти</button><p id="l-err" class="err"></p>
+    <p class="hint">Вход и все действия фиксируются в журнале аудита. Сессия завершается при бездействии.</p></form>
+</div>
+<div id="main" hidden>
+  <header>
+    <button id="b-new">Новый</button><button id="b-open">Открыть из БД</button><button id="b-save">Сохранить версию</button>
+    <button id="b-import">Импорт данных</button><button id="b-calc">Рассчитать</button><button id="b-report">Отчёт HTML</button>
+    <button id="b-sign">Подписать</button>
+    <span class="grow"></span><span id="who"></span>
+    <button id="b-audit" hidden>Журнал</button><button id="b-users" hidden>Пользователи</button>
+    <button id="b-pwd">Пароль</button><button id="b-logout">Выйти</button>
+  </header>
+  <section class="form">
+    <label>Набор <input id="f-name" size="22"></label><label>Показатель <input id="f-title" size="24"></label>
+    <label>Ед. <input id="f-unit" size="6"></label><label>Нижний допуск <input id="f-lower" size="8"></label>
+    <label>Верхний допуск <input id="f-upper" size="8"></label>
+    <label>σ <select id="f-method"><option value="mr">MR̄ / d2 (X-карта, как в СОП)</option><option value="s">выборочное s</option></select></label>
+    <label>Окно: строки с <input id="f-wfrom" size="4"> по <input id="f-wto" size="4"></label>
+    <span class="hint">Пустой допуск = не задан. Окно пусто = последние 30 строк (СОП: 6–30 значений).</span>
+  </section>
+  <div id="dbstatus"></div><div id="sigstatus"></div>
+  <div class="cols">
+    <aside><div class="tools"><button id="b-add">+ строка</button></div><div class="tablewrap"><table id="grid"><thead><tr><th>№</th><th>Серия / дата</th><th>Значение</th><th></th></tr></thead><tbody></tbody></table></div></aside>
+    <main><div id="chart"></div><div id="status"></div><div id="specstatus"></div>
+      <table id="events"><thead><tr><th>Событие</th><th>Начало (№, метка)</th><th>Конец (№, метка)</th></tr></thead><tbody></tbody></table>
+      <p class="hint">Цвета: красный — ±3σ; оранжевый — 6; фиолетовый — 14; зелёный — 15. Чёрный квадрат — вне допуска; голубое кольцо — выбранное событие. Сохранённая версия не изменяется: правка создаёт новую версию.</p></main>
+  </div>
+</div>
+<dialog id="dlg-open"><h2>База данных — проекты и версии</h2>
+  <input id="o-q" placeholder="Поиск проекта"><div class="two"><ul id="o-ds"></ul><ul id="o-rev"></ul></div>
+  <p class="hint">Версия открывается двойным щелчком.</p>
+  <div class="row"><button id="o-close">Закрыть</button></div></dialog>
+<dialog id="dlg-import"><h2>Импорт с проверкой</h2>
+  <p class="hint">1–2 столбца. Разделитель Tab или ;. Десятичная запятая разрешена.</p>
+  <textarea id="i-text" rows="12" cols="60"></textarea>
+  <label><input type="checkbox" id="i-header"> Первая непустая строка — заголовок</label>
+  <p id="i-info"></p><div class="row"><button id="i-apply">Проверить и применить</button><button id="i-close">Закрыть</button></div></dialog>
+<dialog id="dlg-reason"><h2>Сохранение новой версии</h2>
+  <p class="hint">Старые версии не изменяются. Укажите причину изменения — она попадёт в журнал аудита.</p>
+  <textarea id="r-text" rows="3" cols="60" maxlength="500"></textarea><p id="r-err" class="err"></p>
+  <div class="row"><button id="r-ok">Сохранить</button><button id="r-cancel">Отмена</button></div></dialog>
+<dialog id="dlg-sign"><h2>Электронная подпись</h2>
+  <p id="s-info"></p>
+  <label>Смысл подписи <select id="s-meaning"></select></label>
+  <label>Комментарий <input id="s-comment" size="40" maxlength="500"></label>
+  <label>Пароль для подтверждения <input id="s-pass" type="password" autocomplete="current-password"></label>
+  <p class="hint">Подпись привязана к контрольной сумме данных версии и необратима. Для подписи требуется повторный ввод пароля.</p>
+  <p id="s-err" class="err"></p><div class="row"><button id="s-ok">Подписать</button><button id="s-cancel">Отмена</button></div></dialog>
+<dialog id="dlg-pwd"><h2>Смена пароля</h2><p id="p-info" class="hint"></p>
+  <label>Текущий пароль <input id="p-old" type="password" autocomplete="current-password"></label>
+  <label>Новый пароль <input id="p-new" type="password" autocomplete="new-password"></label>
+  <label>Повторите <input id="p-new2" type="password" autocomplete="new-password"></label>
+  <p class="hint">Не менее 10 символов, не менее трёх видов (строчные, прописные, цифры, спецсимволы), без логина, без повторов последних 5 паролей.</p>
+  <p id="p-err" class="err"></p><div class="row"><button id="p-ok">Сменить</button><button id="p-cancel">Отмена</button></div></dialog>
+<dialog id="dlg-audit"><h2>Журнал аудита</h2><p id="a-info"></p>
+  <div class="tablewrap"><table id="a-table"><thead><tr><th>ID</th><th>UTC</th><th>Пользователь</th><th>IP</th><th>Действие</th><th>Детали</th></tr></thead><tbody></tbody></table></div>
+  <div class="row"><button id="a-verify">Проверить целостность БД</button><button id="a-close">Закрыть</button></div></dialog>
+<dialog id="dlg-users"><h2>Пользователи</h2>
+  <div class="tablewrap"><table id="u-table"><thead><tr><th>Логин</th><th>ФИО</th><th>Роль</th><th>Состояние</th><th></th></tr></thead><tbody></tbody></table></div>
+  <h3>Новый пользователь</h3>
+  <div class="form"><label>Логин <input id="u-name" size="12"></label><label>ФИО <input id="u-full" size="22"></label>
+  <label>Роль <select id="u-role"><option>viewer</option><option>editor</option><option>approver</option><option>admin</option></select></label>
+  <label>Врем. пароль <input id="u-pass" type="password" size="14" autocomplete="new-password"></label><button id="u-add">Создать</button></div>
+  <p id="u-err" class="err"></p><div class="row"><button id="u-close">Закрыть</button></div></dialog>
+<script src="/static/app.js"></script>
+<script src="/static/report.js"></script>
+<script src="/static/gmp.js"></script>
+</body></html>

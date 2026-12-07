@@ -1,0 +1,12 @@
+services:
+  oot:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - oot_data:/data
+    environment:
+      OOT_COOKIE_SECURE: "0"   # поставьте "1", когда включите HTTPS
+volumes:
+  oot_data:

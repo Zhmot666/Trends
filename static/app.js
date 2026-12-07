@@ -1,0 +1,147 @@
+"use strict";
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else e.setAttribute(k, v); } e.append(...kids); return e; };
+const sv = (tag, attrs = {}) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+const S = { user: null, datasetId: null, baseSeq: null, revisionId: null, sigs: [], integrity: true, loadedName: null, rows: [], result: null, dirty: false, sel: null };
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'oot' }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt); let d = {}; try { d = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== '/api/login') { showLogin(); throw new Error('Войдите заново.'); }
+  if (!r.ok) { const e = new Error(d.error || 'Ошибка ' + r.status); e.status = r.status; e.data = d; throw e; }
+  return d;
+}
+const fmt = (v, p = 9) => Number(v).toPrecision(p).replace(/\.?0+(e|$)/, '$1');
+const val = id => $(id).value;
+function dirty() { S.dirty = true; S.result = null; $('#chart').replaceChildren(); $('#events tbody').replaceChildren(); $('#status').textContent = 'Данные или настройки изменены. Выполните расчёт.'; $('#specstatus').textContent = ''; dbstatus(); }
+const MEAN = { performed: 'Выполнил', approved: 'Согласовал' };
+function dbstatus() {
+  $('#dbstatus').textContent = `Набор ID: ${S.datasetId ?? 'новый'}; версия: ${S.baseSeq ?? '—'} | ` + (S.dirty ? 'Есть несохранённые изменения' : 'Нет несохранённых изменений');
+  const sg = S.revisionId === null ? 'версия не сохранена' : S.sigs.length ? S.sigs.map(x => `${MEAN[x.meaning]}: ${x.full_name} (${x.signed_utc.replace('T', ' ')} UTC)${x.valid ? '' : ' — НАРУШЕНА'}`).join('; ') : 'без подписей';
+  $('#sigstatus').textContent = `Подписи: ${sg}` + (S.integrity ? '' : ' | ВНИМАНИЕ: контрольная сумма версии не совпадает — данные изменены вне приложения');
+  $('#sigstatus').className = S.integrity && S.sigs.every(x => x.valid) ? 'hint' : 'err';
+}
+function showLogin() { $('#main').hidden = true; $('#login').hidden = false; }
+const ROLE_RU = { viewer: 'просмотр', editor: 'исполнитель', approver: 'согласующий', admin: 'администратор' };
+function showMain() {
+  $('#login').hidden = true; $('#main').hidden = false;
+  $('#who').textContent = `${S.user.full_name || S.user.username} (${ROLE_RU[S.user.role]}) · v${S.user.app_version}`;
+  $('#b-save').disabled = S.user.role !== 'editor'; $('#b-sign').disabled = !['editor', 'approver'].includes(S.user.role);
+  $('#b-audit').hidden = !['admin', 'approver'].includes(S.user.role); $('#b-users').hidden = S.user.role !== 'admin';
+  dbstatus();
+  if (S.user.must_change) openPwd(true);
+}
+function discard() { return !S.dirty || confirm('Продолжить без сохранения изменений?'); }
+
+function renderRows() {
+  const tb = $('#grid tbody'); tb.replaceChildren();
+  S.rows.forEach((r, i) => {
+    const l = el('input', { value: r[0] }), v = el('input', { value: r[1] });
+    l.addEventListener('input', () => { S.rows[i][0] = l.value; dirty(); }); v.addEventListener('input', () => { S.rows[i][1] = v.value; dirty(); });
+    const del = el('button', {}, '×'); del.addEventListener('click', () => { S.rows.splice(i, 1); renderRows(); dirty(); });
+    tb.append(el('tr', {}, el('td', {}, String(i + 1)), el('td', {}, l), el('td', {}, v), el('td', {}, del)));
+  });
+}
+function loadState(d) {
+  S.datasetId = d.dataset_id; S.baseSeq = d.seq; S.loadedName = d.name; S.revisionId = d.id ?? null; S.sigs = d.signatures || []; S.integrity = d.integrity_ok !== false;
+  $('#f-name').value = d.name; $('#f-title').value = d.title; $('#f-unit').value = d.unit; $('#f-method').value = d.method;
+  $('#f-lower').value = d.lower ?? ''; $('#f-upper').value = d.upper ?? ''; $('#f-wfrom').value = d.window_from ?? ''; $('#f-wto').value = d.window_to ?? '';
+  S.rows = d.rows.map(r => [String(r[0]), String(r[1])]); renderRows(); dirty(); S.dirty = false; dbstatus();
+}
+const blank = () => ({ dataset_id: null, seq: null, name: 'Новый набор', title: 'Показатель', unit: '', method: 'mr', lower: null, upper: null, window_from: null, window_to: null, rows: [] });
+const payload = () => ({ dataset_id: S.datasetId, name: val('#f-name'), title: val('#f-title'), unit: val('#f-unit'), method: val('#f-method'), lower: val('#f-lower'), upper: val('#f-upper'), rows: S.rows, window_from: val('#f-wfrom'), window_to: val('#f-wto') });
+
+async function calculate() {
+  try {
+    const r = await api('/api/analyze', payload()); S.result = r; S.sel = null;
+    const w = r.window; $('#status').textContent = `Окно: строки ${w.start}–${w.end} из ${w.n}; n=${r.rows.length}; среднее=${fmt(r.mean)}; σ=${fmt(r.sigma)}; LCL=${fmt(r.lcl)}; UCL=${fmt(r.ucl)}; статистических срабатываний: ${r.hits.length}.` + r.note;
+    $('#specstatus').textContent = (r.lower === null && r.upper === null) ? 'Допуски не заданы.' : `Допуски [${r.lower ?? 'не задан'}; ${r.upper ?? 'не задан'}] ${val('#f-unit')}. Вне допуска: ${r.bad.length}.`;
+    const tb = $('#events tbody'); tb.replaceChildren();
+    const ev = r.hits.map(h => [h.rule, h.a, h.b, h.label_a, h.label_b]).concat(r.bad.map(i => ['Вне допуска', i, i, r.rows[i][0], r.rows[i][0]]));
+    ev.forEach((e, k) => { const tr = el('tr', {}, el('td', {}, e[0]), el('td', {}, `${e[1] + 1}: ${e[3]}`), el('td', {}, `${e[2] + 1}: ${e[4]}`)); tr.addEventListener('click', () => { S.sel = [e[1], e[2]]; [...tb.children].forEach(x => x.classList.remove('sel')); tr.classList.add('sel'); draw(); }); tb.append(tr); });
+    draw();
+  } catch (e) { $('#status').textContent = 'Расчёт не выполнен.'; alert(e.message); }
+}
+function draw() {
+  const box = $('#chart'); box.replaceChildren(); const r = S.result; if (!r) return;
+  const w = Math.max(600, box.clientWidth), h = Math.max(360, box.clientHeight), n = r.rows.length, m = r.mean, s = r.sigma;
+  const vs = r.rows.map(x => x[1]).concat([m - 3 * s, m + 3 * s], [r.lower, r.upper].filter(v => v !== null));
+  let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo || 1) * .14; lo -= pad; hi += pad;
+  const X = i => 105 + i * (w - 310) / (n - 1), Y = v => 50 + (hi - v) * (h - 190) / (hi - lo);
+  const svg = sv('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+  const t = (x, y, txt, a = {}) => { const e = sv('text', Object.assign({ x, y, 'font-size': 11, 'font-family': 'Arial' }, a)); e.textContent = txt; return e; };
+  svg.append(t(w / 2, 16, val('#f-title') + (val('#f-unit') ? ` (${val('#f-unit')})` : ''), { 'text-anchor': 'middle', 'font-size': 13 }));
+  const lines = []; for (let k = -3; k <= 3; k++) lines.push([m + k * s, Math.abs(k) === 3 ? (k === 3 ? 'UCL' : 'LCL') : k === 0 ? 'Среднее' : k + 'σ', Math.abs(k) === 3 ? 'control' : 'zone']);
+  if (r.lower !== null) lines.push([r.lower, 'Нижний допуск', 'spec']); if (r.upper !== null) lines.push([r.upper, 'Верхний допуск', 'spec']);
+  const used = [], placed = [];
+  for (const [v, label, kind] of lines) {
+    const y = Y(v); svg.append(sv('line', { x1: 100, x2: w - 190, y1: y, y2: y, stroke: kind === 'spec' ? '#111' : kind === 'control' ? '#b44' : '#bbb', 'stroke-dasharray': kind === 'spec' ? '9 3 2 3' : '4 3', 'stroke-width': kind === 'spec' ? 2 : 1 }));
+    if (kind !== 'spec' && placed.every(p => Math.abs(y - p) >= 13)) { svg.append(t(96, y + 4, fmt(v, 5), { 'text-anchor': 'end' })); placed.push(y); }
+    if (kind !== 'zone') { let p = y; while (used.some(u => Math.abs(p - u) < 12)) p += 12; used.push(p); svg.append(t(w - 185, p + 4, `${label} ${fmt(v, 5)}`, { fill: kind === 'spec' ? '#111' : '#a33' })); }
+  }
+  svg.append(sv('polyline', { points: r.rows.map((p, i) => `${X(i)},${Y(p[1])}`).join(' '), fill: 'none', stroke: '#2563a6', 'stroke-width': 2 }));
+  r.rows.forEach((p, i) => {
+    const x = X(i), y = Y(p[1]);
+    if (r.bad.includes(i)) svg.append(sv('rect', { x: x - 7, y: y - 7, width: 14, height: 14, fill: 'none', stroke: '#111', 'stroke-width': 2 }));
+    if (S.sel && S.sel[0] <= i && i <= S.sel[1]) svg.append(sv('circle', { cx: x, cy: y, r: 10, fill: 'none', stroke: '#009fbc', 'stroke-width': 2 }));
+    svg.append(sv('circle', { cx: x, cy: y, r: 4, fill: r.colors[i] }));
+    svg.append(t(x, h - 126, String(i + 1), { 'text-anchor': 'middle', 'font-size': 10 }));
+    const lab = p[0].length <= 18 ? p[0] : p[0].slice(0, 15) + '…';
+    svg.append(t(x, h - 112, lab, { 'text-anchor': 'end', 'font-size': 10, transform: `rotate(-60 ${x} ${h - 112})` }));
+  });
+  box.append(svg);
+}
+function askReason() {
+  return new Promise(res => {
+    const dlg = $('#dlg-reason'); $('#r-text').value = ''; $('#r-err').textContent = '';
+    const done = v => { dlg.close(); res(v); };
+    $('#r-ok').onclick = () => { const t = $('#r-text').value.trim(); if (t.length < 3) { $('#r-err').textContent = 'Укажите причину (не менее 3 символов).'; return; } done(t); };
+    $('#r-cancel').onclick = () => done(null); dlg.oncancel = () => res(null); dlg.showModal();
+  });
+}
+async function save(force = false, asNew = false, reason = null) {
+  try {
+    const p = payload(); p.base_seq = S.baseSeq; p.force = force; if (asNew) p.dataset_id = null;
+    if (p.dataset_id !== null) { if (reason === null) reason = await askReason(); if (reason === null) return; p.reason = reason; }
+    const r = await api('/api/save', p);
+    const d = await api('/api/revisions/' + r.revision_id); loadState(d);
+    alert(`Сохранено. Набор ID ${r.dataset_id}, версия ${r.seq}. Предыдущие версии сохранены. Для согласования версию необходимо подписать.`);
+  } catch (e) {
+    if (e.status === 409 && e.data.code === 'name_changed') { if (confirm('Название изменено. Сохранить как новый набор, не переименовывая старый?')) return save(force, true, reason); return; }
+    if (e.status === 409 && e.data.code === 'conflict') { if (confirm(`Набор уже изменён другим пользователем: последняя версия ${e.data.latest_seq}, а вы открывали ${S.baseSeq}. Сохранить свою версию поверх?`)) return save(true, asNew, reason); return; }
+    alert(e.message);
+  }
+}
+async function openDlg() {
+  const dlg = $('#dlg-open'); let cur = null;
+  const loadDs = async () => {
+    const list = await api('/api/datasets?q=' + encodeURIComponent(val('#o-q'))); const ul = $('#o-ds'); ul.replaceChildren();
+    list.forEach(d => { const li = el('li', {}, `${d.name} (версий: ${d.count})`); if (d.id === cur) li.classList.add('sel'); li.addEventListener('click', () => { cur = d.id; loadDs(); loadRev(d.id); }); ul.append(li); });
+  };
+  const loadRev = async id => {
+    const list = await api(`/api/datasets/${id}/revisions`); const ul = $('#o-rev'); ul.replaceChildren();
+    list.forEach(r => { const li = el('li', {}, `v${r.seq} · ${r.saved_utc} · ${r.title} · строк: ${r.n}${r.saved_by ? ' · ' + r.saved_by : ''}${r.signed.length ? ' · подписей: ' + r.signed.length : ''}${r.reason ? ' · ' + r.reason : ''}`);
+      li.addEventListener('dblclick', async () => { if (!discard()) return; loadState(await api('/api/revisions/' + r.id)); dlg.close(); }); ul.append(li); });
+  };
+  $('#o-q').oninput = loadDs; $('#o-rev').replaceChildren(); dlg.showModal(); try { await loadDs(); } catch (e) { alert(e.message); }
+}
+async function applyImport() {
+  try {
+    const d = await api('/api/parse', { text: val('#i-text'), header: $('#i-header').checked });
+    if (S.rows.length && !confirm('Заменить текущую таблицу? Сохранённые версии БД не меняются.')) return;
+    S.rows = d.rows.map(r => [String(r[0]), String(r[1])]); renderRows(); dirty(); $('#dlg-import').close();
+  } catch (e) { $('#i-info').textContent = e.message; }
+}
+function bind() {
+  $('#login-form').addEventListener('submit', async ev => { ev.preventDefault(); try { S.user = await api('/api/login', { username: val('#l-user'), password: val('#l-pass') }); $('#l-pass').value = ''; $('#l-err').textContent = ''; showMain(); } catch (e) { $('#l-err').textContent = e.message; } });
+  $('#b-logout').onclick = async () => { if (!discard()) return; await api('/api/logout', {}); S.dirty = false; S.user = null; showLogin(); };
+  $('#b-new').onclick = () => { if (discard()) loadState(blank()); };
+  $('#b-open').onclick = openDlg; $('#o-close').onclick = () => $('#dlg-open').close();
+  $('#b-save').onclick = () => save(); $('#b-calc').onclick = calculate;
+  $('#b-add').onclick = () => { S.rows.push([String(S.rows.length + 1), '']); renderRows(); dirty(); };
+  $('#b-import').onclick = () => { $('#i-info').textContent = ''; $('#dlg-import').showModal(); };
+  $('#i-close').onclick = () => $('#dlg-import').close(); $('#i-apply').onclick = applyImport;
+  for (const id of ['#f-name', '#f-title', '#f-unit', '#f-lower', '#f-upper', '#f-method', '#f-wfrom', '#f-wto']) $(id).addEventListener('input', dirty);
+  window.addEventListener('resize', draw); window.addEventListener('beforeunload', e => { if (S.dirty) e.preventDefault(); });
+}
+(async () => { bind(); loadState(blank()); try { S.user = await api('/api/me'); showMain(); } catch (e) { showLogin(); } })();

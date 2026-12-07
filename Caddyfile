@@ -1,0 +1,5 @@
+{$OOT_HOST:localhost} {
+	tls internal
+	encode gzip
+	reverse_proxy oot:8000
+}
