@@ -1,23 +1,30 @@
-# Обновление OOT Web (шаг 2)
+# OOT Web 1.0 — текущее состояние
 
-Новое: кнопка «Отчёт HTML»; журнал действий с цепочкой хешей; HTTPS через Caddy (необязательно).
+Рабочая версия включает расчёт X-карты, неизменяемые версии данных, HTML-отчёт, журнал аудита с цепочкой хешей, электронные подписи, роли, HTTPS через Caddy и обновлённый интерфейс.
 
-Заменяются: Dockerfile, oot_web.py, manage.py, static/index.html. Добавляются: oot_report.py, static/report.js, test_web2.py, Caddyfile, docker-compose.https.yml.
-Не меняются: oot_core.py, oot_storage.py, static/app.js, static/style.css, docker-compose.yml, test_web.py. Данные (том oot_data) сохраняются.
+## Интерфейс
+- вход в систему;
+- таблица данных с вставкой из Excel;
+- карта, показатели расчёта и список событий;
+- сохранение версии с причиной изменения;
+- подписи «Выполнил» и «Согласовал»;
+- журнал аудита и управление пользователями.
 
 ## Журнал действий
     docker compose exec oot python manage.py audit --limit 50
     docker compose exec oot python manage.py audit --limit 1000 --csv /tmp/audit.csv
     docker compose exec oot python manage.py verify-audit
-verify-audit выводит последний хеш. Запишите его отдельно: тогда удаление хвоста журнала тоже будет заметно.
-Журнал защищён от UPDATE/DELETE триггерами, а записи связаны хешами. Это защита от случайных и неаккуратных правок, а не от человека с полным доступом к файлу БД.
+
+`verify-audit` выводит последний хеш. Запишите его отдельно: тогда удаление хвоста журнала тоже будет заметно.
+Журнал защищён от UPDATE/DELETE триггерами, а записи связаны хешами. Это защита от случайных правок, а не от человека с полным доступом к файлу БД.
 
 ## HTTPS
     docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+
 Откройте https://localhost. Caddy выпускает сертификат своим локальным центром, поэтому браузер сначала покажет предупреждение.
-Корневой сертификат: docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .  (его нужно добавить в доверенные на ПК пользователей, в домене — через GPO).
-Для реального сервера задайте OOT_HOST (например, oot.example.local) и порты 80/443 должны быть свободны.
+Корневой сертификат: `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` (его нужно добавить в доверенные на ПК пользователей, в домене — через GPO).
+Для реального сервера задайте `OOT_HOST` (например, `oot.example.local`). Если порты 80/443 заняты, используйте `OOT_HTTP_PORT` и `OOT_HTTPS_PORT`.
 
 ## Тесты
     pip install httpx
-    python -m unittest -v test_web test_web2
+    python -m unittest -v test_core test_web test_web2 test_gmp test_gmp2
