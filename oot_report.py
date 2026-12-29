@@ -16,27 +16,38 @@ def label_y(used, yy):
     used.append(pos)
     return pos
 
-def data_table(rows, bad, no_tol):
-    k = -(-len(rows) // ROWS_PER_BLOCK)
-    per = -(-len(rows) // k)
-    head = '<th>№</th><th>Метка</th><th>Значение</th><th>Допуск</th>'
+def data_table(table, included_index, bad, no_tol):
+    k = -(-len(table) // ROWS_PER_BLOCK)
+    per = -(-len(table) // k)
+    head = '<th>№</th><th>Метка</th><th>Значение</th><th>Расчёт</th><th>Допуск</th>'
     t = '<table class="d"><tr>' + ''.join(head.replace('<th>', '<th class="g">', 1) if b else head for b in range(k)) + '</tr>'
     for r in range(per):
         t += '<tr>'
         for b in range(k):
             i = b * per + r
             cls = ' class="g"' if b else ''
-            if i >= len(rows):
-                t += f'<td{cls}></td><td></td><td></td><td></td>'
+            if i >= len(table):
+                t += f'<td{cls}></td><td></td><td></td><td></td><td></td>'
                 continue
-            label, v = rows[i]
-            mark = '<b class="x">ВНЕ</b>' if i in bad else '—' if no_tol else 'ок'
-            t += f'<td{cls}>{i + 1}</td><td>{escape(label)}</td><td>{format(v, ".15g")}</td><td>{mark}</td>'
+            label, v, excluded, reason = table[i]
+            if excluded:
+                calc, mark = 'исключена: ' + escape(reason), '—'
+            else:
+                j = included_index[i]
+                calc = 'да'
+                mark = '<b class="x">ВНЕ</b>' if j in bad else '—' if no_tol else 'ок'
+            t += f'<td{cls}>{i + 1}</td><td>{escape(label)}</td><td>{format(v, ".15g")}</td><td>{calc}</td><td>{mark}</td>'
         t += '</tr>'
     return t + '</table>'
 
 def build_report(user, d, res, now):
     rows, n = res['rows'], len(res['rows'])
+    table = res.get('table') or [[l, v, 0, ''] for l, v in rows]
+    included_index, j = {}, 0
+    for i, row in enumerate(table):
+        if not row[2]:
+            included_index[i] = j
+            j += 1
     m, s, lo_t, hi_t = res['mean'], res['sigma'], res['lower'], res['upper']
     bad, colors = res['bad'], res['colors']
     vals = [v for _, v in rows] + [m - 3 * s, m + 3 * s] + [v for v in (lo_t, hi_t) if v is not None]
@@ -87,11 +98,21 @@ def build_report(user, d, res, now):
     w = res['window']
     h += (f'<p>Окно расчёта: строки исходной таблицы {w["start"]}–{w["end"]} из {w["n"]}. Номера ниже — внутри окна. Остальные данные в расчёт не входили.{escape(res["note"])} '
           'Допуск: ок — в пределах, ВНЕ — вне допуска, «—» — не задан.</p>')
-    h += data_table(rows, bad, no_tol)
+    if res.get('excluded'):
+        h += '<p>Исключённые из расчёта точки сохранены в таблице и не участвуют в расчёте среднего, σ и критериев. Обоснование исключения зафиксировано в версии данных.</p><ul>'
+        h += ''.join(f'<li>строка {x["pos"]}: {escape(x["label"])} = {format(x["value"], ".15g")}; обоснование: {escape(x["reason"])}</li>' for x in res['excluded'])
+        h += '</ul>'
+    h += data_table(table, included_index, bad, no_tol)
     h += '<h2>События</h2><ul>'
     ev = [(x['rule'], x['a'], x['b']) for x in res['hits']] + [('Вне допуска', i, i) for i in bad]
     h += ''.join(f'<li>{escape(r)}: {a + 1} ({escape(rows[a][0])}) — {b + 1} ({escape(rows[b][0])})</li>' for r, a, b in ev) or '<li>Не обнаружены.</li>'
-    h += ('</ul><h2>Алгоритм и ограничения</h2><p>Средняя и ±3σ рассчитываются по всему массиву окна. Все точки проверяются. Допуски не влияют на расчёт. '
+    three = 'есть точки, выходящие за ±3σ' if any(hit['rule'] == 'За пределами ±3σ' for hit in res['hits']) else 'точек, выходящих за ±3σ, нет'
+    decision = 'необходимо расследование' if (res['hits'] or bad) else 'необходимости в расследовании нет'
+    h += ('</ul><h2>Оценка по протоколу</h2>'
+          f'<p>На контрольной карте {three}. Решение по результатам оценки: <b>{decision}</b>.</p>'
+          '<p>Тип протокола (отметить при оформлении): ☐ результаты испытаний ☐ выход ☐ микробиологический мониторинг ☐ электропроводность.</p>'
+          '<p>Этот электронный протокол используется вместо бумажной формы Приложения 1 СОП МИК 097.</p>')
+    h += ('<h2>Алгоритм и ограничения</h2><p>Средняя и ±3σ рассчитываются по точкам окна, включённым в расчёт. Исключённые точки остаются в таблице. Допуски не влияют на расчёт. '
           '6: строгое возрастание/убывание; 14: строгое чередование; 15: строго |x−среднее| &lt; σ. Равенства прерывают первые два критерия. '
           'При σ=0 третий пропускается. Подряд идущие срабатывания одного критерия, дающие одну непрерывную серию, объединяются в одно событие; '
           'серии с разрывом или с изменением направления перечисляются отдельно. Нет проверки применимости распределения и независимости. '

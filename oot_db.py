@@ -6,7 +6,7 @@ from pathlib import Path
 from oot_core import InputError, APP_VERSION
 from oot_storage import Store
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 ROLES = ('viewer', 'editor', 'approver', 'admin')
 SIGN_ROLE = {'performed': 'editor', 'approved': 'approver'}
 MEANING_RU = {'performed': 'Выполнил (исполнитель)', 'approved': 'Согласовал'}
@@ -132,8 +132,17 @@ def revision_hash(conn, rid, saved_by, reason, source):
     """SHA-256 канонического представления версии: все параметры, все наблюдения и метаданные записи."""
     r = conn.execute('SELECT d.name,r.dataset_id,r.seq,r.saved_utc,r.title,r.unit,r.method,r.lower_limit,r.upper_limit,r.window_from,r.window_to,r.app_version '
                      'FROM revisions r JOIN datasets d ON d.id=r.dataset_id WHERE r.id=?', (rid,)).fetchone()
-    rows = [[l, v] for l, v in conn.execute('SELECT label,value FROM observations WHERE revision_id=? ORDER BY position', (rid,))]
-    doc = {'v': 1, 'revision': list(r), 'saved_by': saved_by, 'reason': reason, 'source': source, 'rows': rows}
+    cols = [x[1] for x in conn.execute('PRAGMA table_info(observations)')]
+    if 'excluded' in cols:
+        raw = conn.execute('SELECT label,value,excluded,exclude_reason FROM observations WHERE revision_id=? ORDER BY position', (rid,)).fetchall()
+    else:
+        raw = [(l, v, 0, '') for l, v in conn.execute('SELECT label,value FROM observations WHERE revision_id=? ORDER BY position', (rid,))]
+    if any(int(ex) for _, _, ex, _ in raw):
+        rows = [[l, v, int(ex), rs] for l, v, ex, rs in raw]
+        doc = {'v': 2, 'revision': list(r), 'saved_by': saved_by, 'reason': reason, 'source': source, 'rows': rows}
+    else:
+        rows = [[l, v] for l, v, _, _ in raw]
+        doc = {'v': 1, 'revision': list(r), 'saved_by': saved_by, 'reason': reason, 'source': source, 'rows': rows}
     return sha256_hex(json.dumps(doc, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8'))
 
 
@@ -213,6 +222,9 @@ def _migrate(c):
         for col in ('reason', 'source', 'data_hash'):
             if col not in _cols(c, 'revision_meta'):
                 c.execute(f"ALTER TABLE revision_meta ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+        if 'excluded' not in _cols(c, 'observations'):
+            c.execute("ALTER TABLE observations ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0")
+            c.execute("ALTER TABLE observations ADD COLUMN exclude_reason TEXT NOT NULL DEFAULT ''")
         for (rid,) in c.execute('SELECT r.id FROM revisions r LEFT JOIN revision_meta m ON m.revision_id=r.id '
                                 "WHERE m.revision_id IS NULL OR m.data_hash=''").fetchall():
             m = c.execute('SELECT saved_by,reason,source FROM revision_meta WHERE revision_id=?', (rid,)).fetchone()
@@ -423,7 +435,12 @@ def import_db(data_dir, src_path):
                         k = 0
                         for r in source.conn.execute('SELECT id,seq,saved_utc,title,unit,method,lower_limit,upper_limit,app_version,window_from,window_to FROM revisions WHERE dataset_id=? ORDER BY seq', (did,)).fetchall():
                             rid = c.execute('INSERT INTO revisions(dataset_id,seq,saved_utc,title,unit,method,lower_limit,upper_limit,app_version,window_from,window_to) VALUES(?,?,?,?,?,?,?,?,?,?,?)', (new_id,) + tuple(r[1:])).lastrowid
-                            c.executemany('INSERT INTO observations VALUES(?,?,?,?)', [(rid, p, l, v) for p, l, v in source.conn.execute('SELECT position,label,value FROM observations WHERE revision_id=? ORDER BY position', (r[0],))])
+                            src_cols = [x[1] for x in source.conn.execute('PRAGMA table_info(observations)')]
+                            if 'excluded' in src_cols:
+                                obs = source.conn.execute('SELECT position,label,value,excluded,exclude_reason FROM observations WHERE revision_id=? ORDER BY position', (r[0],)).fetchall()
+                                c.executemany('INSERT INTO observations(revision_id,position,label,value,excluded,exclude_reason) VALUES(?,?,?,?,?,?)', [(rid, p, l, v, ex, rs) for p, l, v, ex, rs in obs])
+                            else:
+                                c.executemany('INSERT INTO observations(revision_id,position,label,value,excluded,exclude_reason) VALUES(?,?,?,?,0,?)', [(rid, p, l, v, '') for p, l, v in source.conn.execute('SELECT position,label,value FROM observations WHERE revision_id=? ORDER BY position', (r[0],))])
                             c.execute('INSERT INTO revision_meta(revision_id,saved_by,reason,source,data_hash) VALUES(?,?,?,?,?)',
                                       (rid, 'import', IMPORT_REASON, '', revision_hash(c, rid, 'import', IMPORT_REASON, '')))
                             k += 1

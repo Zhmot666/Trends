@@ -98,16 +98,32 @@ function showMain() {
 }
 async function discard() { return !S.dirty || confirmDlg("Продолжить без сохранения изменений?", "Несохранённые данные"); }
 
+const rowOf = r => [String(r[0]), String(r[1]), !!(r[2]), String(r[3] || "")];
 function renderRows() {
   const tb = $("#grid tbody"); tb.replaceChildren();
   S.rows.forEach((r, i) => {
-    const l = el("input", { value: r[0] }), v = el("input", { value: r[1] });
+    S.rows[i] = rowOf(r);
+    const l = el("input", { value: S.rows[i][0] }), v = el("input", { value: S.rows[i][1] });
+    const inc = el("input", { type: "checkbox" });
+    inc.checked = !S.rows[i][2];
+    const why = el("input", { value: S.rows[i][3], placeholder: S.rows[i][2] ? "обязательно" : "" });
+    why.disabled = !S.rows[i][2];
     l.addEventListener("input", () => { S.rows[i][0] = l.value; dirty(); });
     v.addEventListener("input", () => { S.rows[i][1] = v.value; dirty(); });
+    inc.addEventListener("change", () => {
+      S.rows[i][2] = !inc.checked;
+      if (!S.rows[i][2]) S.rows[i][3] = "";
+      renderRows(); dirty();
+      if (S.rows[i][2]) {
+        const box = $("#grid tbody").children[i];
+        if (box) box.querySelectorAll("input")[3].focus();
+      }
+    });
+    why.addEventListener("input", () => { S.rows[i][3] = why.value; dirty(); });
     v.addEventListener("keydown", ev => {
       if (ev.key === "Enter") {
         ev.preventDefault();
-        if (i === S.rows.length - 1) S.rows.push([String(S.rows.length + 1), ""]);
+        if (i === S.rows.length - 1) S.rows.push([String(S.rows.length + 1), "", false, ""]);
         renderRows();
         const next = $("#grid tbody").children[i + 1];
         if (next) next.querySelectorAll("input")[1].focus();
@@ -116,7 +132,9 @@ function renderRows() {
     });
     const del = el("button", { class: "btn small danger", type: "button" }, "Удалить");
     del.addEventListener("click", () => { S.rows.splice(i, 1); renderRows(); dirty(); });
-    tb.append(el("tr", {}, el("td", {}, String(i + 1)), el("td", {}, l), el("td", {}, v), el("td", {}, del)));
+    const tr = el("tr", {}, el("td", {}, String(i + 1)), el("td", {}, l), el("td", {}, v), el("td", { class: "inc" }, inc), el("td", {}, why), el("td", {}, del));
+    if (S.rows[i][2]) tr.classList.add("excluded");
+    tb.append(tr);
   });
 }
 function loadState(d) {
@@ -125,7 +143,7 @@ function loadState(d) {
   $("#f-name").value = d.name; $("#f-title").value = d.title; $("#f-unit").value = d.unit; $("#f-method").value = d.method;
   $("#f-lower").value = d.lower ?? ""; $("#f-upper").value = d.upper ?? "";
   $("#f-wfrom").value = d.window_from ?? ""; $("#f-wto").value = d.window_to ?? "";
-  S.rows = d.rows.map(r => [String(r[0]), String(r[1])]);
+  S.rows = d.rows.map(rowOf);
   renderRows();
   S.dirty = false; S.result = null; S.sel = null;
   $("#chart").replaceChildren(el("p", { class: "empty" }, "Выполните расчёт, чтобы построить карту."));
@@ -138,7 +156,7 @@ function loadState(d) {
 const blank = () => ({
   dataset_id: null, seq: null, name: "Новый набор", title: "Показатель", unit: "", method: "mr",
   lower: null, upper: null, window_from: null, window_to: null,
-  rows: Array.from({ length: 6 }, (_, i) => [String(i + 1), ""])
+  rows: Array.from({ length: 6 }, (_, i) => [String(i + 1), "", false, ""])
 });
 const payload = () => ({
   dataset_id: S.datasetId, name: val("#f-name"), title: val("#f-title"), unit: val("#f-unit"),
@@ -149,10 +167,12 @@ const payload = () => ({
 
 async function calculate() {
   try {
+    if (S.rows.some(r => r[2] && String(r[3] || "").trim().length < 3)) throw new Error("Для исключённой точки укажите обоснование (не менее 3 символов).");
     const r = await api("/api/analyze", payload());
     S.result = r; S.sel = null;
     const w = r.window;
-    $("#status").textContent = `Окно: строки ${w.start}–${w.end} из ${w.n}; n=${r.rows.length}; статистических срабатываний: ${r.hits.length}.` + r.note;
+    const ex = (r.excluded || []).length;
+    $("#status").textContent = `Окно: строки ${w.start}–${w.end} из ${w.n}; n=${r.rows.length}` + (ex ? `; исключено: ${ex}` : "") + `; статистических срабатываний: ${r.hits.length}.` + r.note;
     $("#specstatus").textContent = (r.lower === null && r.upper === null)
       ? "Допуски не заданы."
       : `Допуски [${r.lower ?? "не задан"}; ${r.upper ?? "не задан"}] ${val("#f-unit")}. Вне допуска: ${r.bad.length}.`;
@@ -238,6 +258,7 @@ function askReason() {
 }
 async function save(force = false, asNew = false, reason = null) {
   try {
+    if (S.rows.some(r => r[2] && String(r[3] || "").trim().length < 3)) throw new Error("Для исключённой точки укажите обоснование (не менее 3 символов).");
     const p = payload(); p.base_seq = S.baseSeq; p.force = force; if (asNew) p.dataset_id = null;
     if (p.dataset_id !== null) { if (reason === null) reason = await askReason(); if (reason === null) return; p.reason = reason; }
     const r = await api("/api/save", p);
@@ -297,7 +318,7 @@ async function openDlg() {
 async function applyImport(text, header) {
   const d = await api("/api/parse", { text, header: !!header });
   if (S.rows.some(r => String(r[1]).trim()) && !(await confirmDlg("Заменить текущую таблицу? Сохранённые версии БД не меняются.", "Импорт"))) return false;
-  S.rows = d.rows.map(r => [String(r[0]), String(r[1])]);
+  S.rows = d.rows.map(r => [String(r[0]), String(r[1]), false, ""]);
   renderRows(); dirty();
   return true;
 }
@@ -327,7 +348,7 @@ function bind() {
   $("#o-close").onclick = () => $("#dlg-open").close();
   $("#b-save").onclick = () => save();
   $("#b-calc").onclick = calculate;
-  $("#b-add").onclick = () => { S.rows.push([String(S.rows.length + 1), ""]); renderRows(); dirty(); };
+  $("#b-add").onclick = () => { S.rows.push([String(S.rows.length + 1), "", false, ""]); renderRows(); dirty(); };
   $("#b-import").onclick = () => { $("#i-info").textContent = ""; $("#i-text").value = ""; $("#dlg-import").showModal(); };
   $("#i-close").onclick = () => $("#dlg-import").close();
   $("#i-apply").onclick = async () => {

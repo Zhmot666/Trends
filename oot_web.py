@@ -1,4 +1,4 @@
-"""OOT Web 1.0 — HTTP-слой (WSGI). Требования: Docs/Validation/URS-OOT-001.md."""
+"""OOT Web 1.1 — HTTP-слой (WSGI). Требования: Docs/Validation/URS-OOT-001.md."""
 import os, sys, json, time, re, threading, traceback, mimetypes, secrets
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -47,6 +47,14 @@ def get_int(p, key):
     return v
 
 
+def _excluded_flag(x):
+    if x in (False, 0, '0', '', None):
+        return 0
+    if x in (True, 1, '1'):
+        return 1
+    raise InputError('Признак исключения точки должен быть логическим.')
+
+
 def clean_rows(raw):
     if not isinstance(raw, list):
         raise InputError('Данные должны быть списком строк.')
@@ -54,12 +62,18 @@ def clean_rows(raw):
         raise InputError(f'Слишком много строк (максимум {MAX_ROWS}).')
     out = []
     for r in raw:
-        if not isinstance(r, (list, tuple)) or len(r) != 2 or isinstance(r[1], bool):
+        if not isinstance(r, (list, tuple)) or len(r) not in (2, 3, 4) or isinstance(r[1], bool):
             raise InputError('Неверная строка данных.')
         label = str(r[0]).strip()
         if not label:
             raise InputError('Пустая метка.')
-        out.append((label, number(r[1])))
+        excluded = _excluded_flag(r[2]) if len(r) >= 3 else 0
+        reason = str(r[3]).strip()[:500] if len(r) == 4 else ''
+        if excluded and len(reason) < 3:
+            raise InputError('Для исключённой из расчёта точки укажите обоснование (не менее 3 символов).')
+        if not excluded:
+            reason = ''
+        out.append((label, number(r[1]), excluded, reason))
     return out
 
 
@@ -83,13 +97,21 @@ def run_analysis(p):
     if end - start + 1 > 30:
         raise InputError('В расчётное окно можно включить не более 30 строк. Остальные данные в таблице и БД сохраняются.')
     win = rows[start - 1:end]
-    r = analyze(win, p.get('method', 'mr'), p.get('lower'), p.get('upper'))
+    included = [(l, v) for l, v, ex, _ in win if not ex]
+    excluded = [{'pos': start + i, 'label': l, 'value': v, 'reason': rs} for i, (l, v, ex, rs) in enumerate(win) if ex]
+    if len(included) < 6 or len(included) > 30:
+        raise InputError(f'После исключения точек в расчёте должно остаться 6–30 значений (сейчас {len(included)}).')
+    r = analyze(included, p.get('method', 'mr'), p.get('lower'), p.get('upper'))
     m, s = r['mean'], r['sigma']
-    hits = [{'rule': rule, 'a': x, 'b': y, 'label_a': win[x][0], 'label_b': win[y][0]} for rule, x, y in r['hits']]
-    return {'window': {'start': start, 'end': end, 'n': n}, 'rows': [[l, v] for l, v in win],
+    hits = [{'rule': rule, 'a': x, 'b': y, 'label_a': included[x][0], 'label_b': included[y][0]} for rule, x, y in r['hits']]
+    note = (' σ=0: критерий 15 не оценивается.' if s == 0 else '') + skipped_note(len(included))
+    if excluded:
+        note += ' Исключено из расчёта: ' + str(len(excluded)) + '.'
+    return {'window': {'start': start, 'end': end, 'n': n}, 'rows': [[l, v] for l, v in included],
+            'table': [[l, v, ex, rs] for l, v, ex, rs in win], 'excluded': excluded,
             'mean': m, 'sigma': s, 'lcl': m - 3 * s, 'ucl': m + 3 * s, 'lower': r['lower'], 'upper': r['upper'],
-            'hits': hits, 'bad': r['bad'], 'colors': [color(i, r['hits']) for i in range(len(win))],
-            'note': (' σ=0: критерий 15 не оценивается.' if s == 0 else '') + skipped_note(len(win))}
+            'hits': hits, 'bad': r['bad'], 'colors': [color(i, r['hits']) for i in range(len(included))],
+            'note': note}
 
 
 def client_ip(environ, trust_proxy):
@@ -206,7 +228,7 @@ def create_app(data_dir, cookie_secure=False, trust_proxy=False):
     def revision(user, rid):
         with open_store(data_dir) as s:
             d = oot_db.load_revision_full(s, rid)
-        d['rows'] = [[l, v] for l, v in d['rows']]
+        d['rows'] = [[l, v, int(ex), rs] for l, v, ex, rs in d['rows']]
         return 200, d
     def save(user, environ, ip):
         require(user, ('editor',), ip, 'save')
@@ -237,7 +259,8 @@ def create_app(data_dir, cookie_secure=False, trust_proxy=False):
             h = oot_db.revision_hash(conn, rid, user['username'], reason, '')
             conn.execute('INSERT INTO revision_meta(revision_id,saved_by,reason,source,data_hash) VALUES(?,?,?,?,?)', (rid, user['username'], reason, '', h))
             forced = ' FORCE' if (force and did is not None and base != seq - 1) else ''
-            audit(conn, user['username'], ip, 'save', f'dataset={d2} seq={seq} rev={rid} name={name[:80]} rows={len(rows)} reason={reason[:200]} hash={h}' + forced)
+            n_ex = sum(1 for row in rows if row[2])
+            audit(conn, user['username'], ip, 'save', f'dataset={d2} seq={seq} rev={rid} name={name[:80]} rows={len(rows)} excluded={n_ex} reason={reason[:200]} hash={h}' + forced)
 
         with open_store(data_dir) as s:
             did, rid, seq = s.save(did, name, str(p.get('title', '')), str(p.get('unit', '')), p.get('method', 'mr'), lo, hi, rows, wf, wt, extra)

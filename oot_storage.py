@@ -43,9 +43,14 @@ class Store:
         pass
         lo,hi=limits(lower,upper);wf,wt=check_window(window_from,window_to,len(rows))
         clean=[]
-        for label,v in rows:
+        for item in rows:
+            label=item[0]; v=item[1]
+            excluded=int(bool(item[2])) if len(item)>2 else 0
+            reason=str(item[3]).strip()[:500] if len(item)>3 else ''
             if not str(label).strip():raise InputError('Пустая метка.')
-            clean.append((str(label),number(v)))
+            if excluded and len(reason)<3:raise InputError('Для исключённой из расчёта точки укажите обоснование (не менее 3 символов).')
+            if not excluded:reason=''
+            clean.append((str(label),number(v),excluded,reason))
         now=datetime.now(timezone.utc).isoformat(timespec='seconds')
         try:
             self.conn.execute('BEGIN IMMEDIATE')
@@ -54,7 +59,11 @@ class Store:
             elif not self.conn.execute('SELECT 1 FROM datasets WHERE id=?',(dataset_id,)).fetchone():raise InputError('Набор не найден.')
             seq=self.conn.execute('SELECT COALESCE(MAX(seq),0)+1 FROM revisions WHERE dataset_id=?',(dataset_id,)).fetchone()[0]
             rid=self.conn.execute('INSERT INTO revisions(dataset_id,seq,saved_utc,title,unit,method,lower_limit,upper_limit,app_version,window_from,window_to) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(dataset_id,seq,now,title,unit,method,lo,hi,APP_VERSION,wf,wt)).lastrowid
-            self.conn.executemany('INSERT INTO observations VALUES(?,?,?,?)',[(rid,i,label,v) for i,(label,v) in enumerate(clean)])
+            cols=[r[1] for r in self.conn.execute('PRAGMA table_info(observations)')]
+            if 'excluded' in cols:
+                self.conn.executemany('INSERT INTO observations(revision_id,position,label,value,excluded,exclude_reason) VALUES(?,?,?,?,?,?)',[(rid,i,label,v,ex,rs) for i,(label,v,ex,rs) in enumerate(clean)])
+            else:
+                self.conn.executemany('INSERT INTO observations(revision_id,position,label,value) VALUES(?,?,?,?)',[(rid,i,label,v) for i,(label,v,_,__) in enumerate(clean)])
             if extra:extra(self.conn,dataset_id,rid,seq)
             self.conn.commit();return dataset_id,rid,seq
         except Exception:self.conn.rollback();raise
@@ -66,7 +75,12 @@ class Store:
         c=self.conn.execute('SELECT r.dataset_id,d.name,r.seq,r.title,r.unit,r.method,r.lower_limit,r.upper_limit,r.window_from,r.window_to FROM revisions r JOIN datasets d ON d.id=r.dataset_id WHERE r.id=?',(rid,)).fetchone()
         if c is None:raise InputError('Версия не найдена.')
         data=dict(zip(('dataset_id','name','seq','title','unit','method','lower','upper','window_from','window_to'),c))
-        data['rows']=self.conn.execute('SELECT label,value FROM observations WHERE revision_id=? ORDER BY position',(rid,)).fetchall();return data
+        cols=[r[1] for r in self.conn.execute('PRAGMA table_info(observations)')]
+        if 'excluded' in cols:
+            data['rows']=self.conn.execute('SELECT label,value,excluded,exclude_reason FROM observations WHERE revision_id=? ORDER BY position',(rid,)).fetchall()
+        else:
+            data['rows']=[(l,v,0,'') for l,v in self.conn.execute('SELECT label,value FROM observations WHERE revision_id=? ORDER BY position',(rid,))]
+        return data
     def backup(self,target):
         if Path(target).resolve()==self.path:raise InputError('Нельзя записать резервную копию поверх рабочей БД.')
         dest=sqlite3.connect(target)

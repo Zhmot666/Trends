@@ -1,0 +1,87 @@
+ПРОТОКОЛ АВТОМАТИЗИРОВАННЫХ ТЕСТОВ OQ — OOT Web 1.1.0
+Дата и время (UTC): 2026-12-29T17:19:01+00:00
+Python: 3.14.0; ОС: Windows-11-10.0.26300-SP0
+Манифест: 13 файлов; SHA-256 MANIFEST.sha256: 0a851555b9f1e6515db9814898c533cf3130283a30257b13512c4ef29bb58a5b
+Проверка манифеста: расхождений нет
+Модули: test_core, test_web, test_web2, test_gmp, test_gmp2
+Выполнено тестов: 72; ошибок: 0; отказов: 0; пропущено: 0; время: 28.1 с
+РЕЗУЛЬТАТ: ПРОЙДЕНО
+
+--- Подробный вывод ---
+test_oq_calc_01_sop_example_a (test_core.CoreTests.test_oq_calc_01_sop_example_a) ... ok
+test_oq_calc_02_sop_example_b_trend (test_core.CoreTests.test_oq_calc_02_sop_example_b_trend) ... ok
+test_oq_calc_03_boundaries (test_core.CoreTests.test_oq_calc_03_boundaries) ... ok
+test_oq_calc_04_window_size_limits (test_core.CoreTests.test_oq_calc_04_window_size_limits) ... ok
+test_oq_calc_05_matches_naive_reference_random (test_core.CoreTests.test_oq_calc_05_matches_naive_reference_random) ... ok
+test_oq_calc_06_rule15_strict_and_sigma_zero (test_core.CoreTests.test_oq_calc_06_rule15_strict_and_sigma_zero) ... ok
+test_oq_calc_07_outside_3sigma_and_tolerance (test_core.CoreTests.test_oq_calc_07_outside_3sigma_and_tolerance) ... ok
+test_oq_calc_08_input_parsing (test_core.CoreTests.test_oq_calc_08_input_parsing) ... ok
+test_oq_calc_09_d2_constant_and_version (test_core.CoreTests.test_oq_calc_09_d2_constant_and_version) ... ok
+test_analyze_bad_input (test_web.WebTests.test_analyze_bad_input) ... ok
+test_analyze_exclude_requires_reason (test_web.WebTests.test_analyze_exclude_requires_reason) ... ok
+test_analyze_merge (test_web.WebTests.test_analyze_merge) ... ok
+test_analyze_window_and_limits (test_web.WebTests.test_analyze_window_and_limits) ... ok
+test_auth_required (test_web.WebTests.test_auth_required) ... ok
+test_conflict_and_force (test_web.WebTests.test_conflict_and_force) ... ok
+test_cookie_flags (test_web.WebTests.test_cookie_flags) ... ok
+test_csrf_header_required (test_web.WebTests.test_csrf_header_required) ... ok
+test_desktop_compat (test_web.WebTests.test_desktop_compat) ... ok
+test_import_db_idempotent (test_web.WebTests.test_import_db_idempotent) ... ok
+test_import_old_v1_db (test_web.WebTests.test_import_old_v1_db) ... ok
+test_invalid_save_not_stored (test_web.WebTests.test_invalid_save_not_stored) ... ok
+test_login_wrong_and_ok (test_web.WebTests.test_login_wrong_and_ok) ... ok
+test_logout_invalidates_session_on_server (test_web.WebTests.test_logout_invalidates_session_on_server) ... ok
+test_name_changed (test_web.WebTests.test_name_changed) ... ok
+test_parse (test_web.WebTests.test_parse) ... ok
+test_roles_cannot_save (test_web.WebTests.test_roles_cannot_save) ... ok
+test_save_load_excluded_point (test_web.WebTests.test_save_load_excluded_point) ... ok
+test_save_load_list (test_web.WebTests.test_save_load_list) ... ok
+test_static_and_traversal (test_web.WebTests.test_static_and_traversal) ... ok
+test_tampered_token (test_web.WebTests.test_tampered_token) ... ok
+test_throttle (test_web.WebTests.test_throttle) ... ok
+test_user_rules (test_web.WebTests.test_user_rules) ... ok
+test_audit_login_save_report_logout (test_web2.Web2Tests.test_audit_login_save_report_logout) ... ok
+test_chain_detects_deleted_middle (test_web2.Web2Tests.test_chain_detects_deleted_middle) ... ok
+test_chain_verifies_and_detects_tamper (test_web2.Web2Tests.test_chain_verifies_and_detects_tamper) ... ok
+test_cli_actions_logged (test_web2.Web2Tests.test_cli_actions_logged) ... ok
+test_init_is_idempotent_on_existing_db (test_web2.Web2Tests.test_init_is_idempotent_on_existing_db) ... ok
+test_password_never_logged (test_web2.Web2Tests.test_password_never_logged) ... ok
+test_proxy_ip (test_web2.Web2Tests.test_proxy_ip) ... ok
+test_report_content (test_web2.Web2Tests.test_report_content) ... ok
+test_report_escapes_html (test_web2.Web2Tests.test_report_escapes_html) ... ok
+test_report_matches_analysis (test_web2.Web2Tests.test_report_matches_analysis) ... ok
+test_report_requires_auth_csrf_valid (test_web2.Web2Tests.test_report_requires_auth_csrf_valid) ... ok
+test_report_window (test_web2.Web2Tests.test_report_window) ... ok
+test_secure_cookie (test_web2.Web2Tests.test_secure_cookie) ... ok
+test_throttle_logged_locked (test_web2.Web2Tests.test_throttle_logged_locked) ... ok
+test_oq_int_01_tamper_data_detected (test_gmp.SignatureTests.test_oq_int_01_tamper_data_detected) ... ok
+test_oq_int_02_tamper_signature_detected (test_gmp.SignatureTests.test_oq_int_02_tamper_signature_detected) ... ok
+test_oq_int_03_immutable_triggers (test_gmp.SignatureTests.test_oq_int_03_immutable_triggers) ... ok
+test_oq_int_04_clean_verify (test_gmp.SignatureTests.test_oq_int_04_clean_verify) ... ok
+test_oq_sig_01_full_flow (test_gmp.SignatureTests.test_oq_sig_01_full_flow) ... ok
+test_oq_sig_02_wrong_password_rejected (test_gmp.SignatureTests.test_oq_sig_02_wrong_password_rejected) ... ok
+test_oq_sig_03_order_and_roles (test_gmp.SignatureTests.test_oq_sig_03_order_and_roles) ... ok
+test_oq_sig_04_segregation_of_duties (test_gmp.SignatureTests.test_oq_sig_04_segregation_of_duties) ... ok
+test_oq_sig_05_only_latest_version (test_gmp.SignatureTests.test_oq_sig_05_only_latest_version) ... ok
+test_oq_sig_06_old_version_unchanged_by_new (test_gmp.SignatureTests.test_oq_sig_06_old_version_unchanged_by_new) ... ok
+test_oq_ver_01_reason_required_and_logged (test_gmp.SignatureTests.test_oq_ver_01_reason_required_and_logged) ... ok
+test_oq_ver_02_save_is_atomic (test_gmp.SignatureTests.test_oq_ver_02_save_is_atomic) ... ok
+test_oq_acc_01_role_matrix (test_gmp2.AccessTests.test_oq_acc_01_role_matrix) ... ok
+test_oq_acc_02_admin_manages_users (test_gmp2.AccessTests.test_oq_acc_02_admin_manages_users) ... ok
+test_oq_acc_03_last_admin_protected (test_gmp2.AccessTests.test_oq_acc_03_last_admin_protected) ... ok
+test_oq_acc_04_account_lock_and_unlock (test_gmp2.AccessTests.test_oq_acc_04_account_lock_and_unlock) ... ok
+test_oq_bak_01_backup_and_verify (test_gmp2.MigrationBackupTests.test_oq_bak_01_backup_and_verify) ... ok
+test_oq_mig_01_old_db_gets_baseline (test_gmp2.MigrationBackupTests.test_oq_mig_01_old_db_gets_baseline) ... ok
+test_oq_rep_01_report_hash_traceable (test_gmp2.MigrationBackupTests.test_oq_rep_01_report_hash_traceable) ... ok
+test_oq_pwd_01_policy (test_gmp2.PasswordSessionTests.test_oq_pwd_01_policy) ... ok
+test_oq_pwd_02_history_and_change (test_gmp2.PasswordSessionTests.test_oq_pwd_02_history_and_change) ... ok
+test_oq_pwd_03_change_ends_other_sessions (test_gmp2.PasswordSessionTests.test_oq_pwd_03_change_ends_other_sessions) ... ok
+test_oq_pwd_04_expiry (test_gmp2.PasswordSessionTests.test_oq_pwd_04_expiry) ... ok
+test_oq_ses_01_idle_timeout (test_gmp2.PasswordSessionTests.test_oq_ses_01_idle_timeout) ... ok
+test_oq_ses_02_deactivated_user_loses_session (test_gmp2.PasswordSessionTests.test_oq_ses_02_deactivated_user_loses_session) ... ok
+test_oq_ses_03_token_not_stored_plain (test_gmp2.PasswordSessionTests.test_oq_ses_03_token_not_stored_plain) ... ok
+
+----------------------------------------------------------------------
+Ran 72 tests in 27.828s
+
+OK

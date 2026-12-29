@@ -55,6 +55,25 @@ class WebTests(Base):
         self.assertEqual(d['window'], {'start': 11, 'end': 40, 'n': 40}); self.assertEqual(len(d['rows']), 30); self.assertTrue(d['bad'])
         r = c.post('/api/analyze', json=self.payload(vals, window_from='1', window_to='40'), headers=H); self.assertEqual(r.status_code, 400)
 
+    def test_analyze_exclude_requires_reason(self):
+        c = self.client('ivanov')
+        rows = self.rows(range(8)); rows[2] = ['S2', 2, 1, '']
+        self.assertEqual(c.post('/api/analyze', json=self.payload([]) | {'rows': rows}, headers=H).status_code, 400)
+        rows[2] = ['S2', 2, 1, 'повторный анализ']
+        d = c.post('/api/analyze', json=self.payload([]) | {'rows': rows}, headers=H).json()
+        self.assertEqual(len(d['rows']), 7); self.assertEqual(d['excluded'][0]['reason'], 'повторный анализ')
+        self.assertEqual([x[0] for x in d['rows']], ['S0', 'S1', 'S3', 'S4', 'S5', 'S6', 'S7'])
+
+    def test_save_load_excluded_point(self):
+        c = self.client('ivanov')
+        rows = self.rows(range(8)); rows[1] = ['S1', 1, True, 'ошибка ввода']
+        r = c.post('/api/save', json=self.payload(range(8)) | {'rows': rows}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        d = c.get(f"/api/revisions/{r.json()['revision_id']}").json()
+        self.assertEqual(d['rows'][1], ['S1', 1.0, 1, 'ошибка ввода']); self.assertTrue(d['integrity_ok'])
+        t = c.post('/api/report', json={'revision_id': r.json()['revision_id']}, headers=H).text
+        self.assertIn('ошибка ввода', t); self.assertIn('исключена', t)
+
     def test_analyze_bad_input(self):
         c = self.client('ivanov')
         for bad in ([['a', 'xx']] * 6, [['', 1]] * 6, 'abc', [['a', True]] * 6):

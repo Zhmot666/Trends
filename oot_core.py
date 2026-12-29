@@ -3,7 +3,7 @@ import statistics
 import re
 class InputError(ValueError):pass
 
-APP_VERSION='1.0.0'
+APP_VERSION='1.1.0'
 D2=2/math.sqrt(math.pi)  # константа d2 для n=2 (1,128379...), как в Statistica / СТБ 1505
 
 def number(value):

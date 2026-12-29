@@ -54,8 +54,8 @@ class CoreTests(unittest.TestCase):
         r = c.analyze(rows(SOP_B), 'mr')
         self.assertAlmostEqual(r['mean'], 6.4154, places=4); self.assertAlmostEqual(r['sigma'], 0.20679, places=5)
         self.assertAlmostEqual(r['mean'] + 3 * r['sigma'], 7.0357, places=4); self.assertAlmostEqual(r['mean'] - 3 * r['sigma'], 5.7950, places=4)
-        # Отклонение DEV-001 (см. отчёт валидации): ряд 6,0→6,1→6,2→6,4→6,5→6,6→6,7 (точки 3–9) возрастает непрерывно, 7 точек.
-        # Приложение сообщает всю серию (3–9); Statistica в СОП указывает 4–9. Серия 4–9 (6 точек, указанная в СОП) содержится в 3–9.
+        # DEV-001 закрыто решением предприятия: ряд 6,0→6,1→6,2→6,4→6,5→6,6→6,7 (точки 3–9) возрастает непрерывно, 7 точек.
+        # Приложение сообщает всю непрерывную серию (3–9). Указание Statistica в СОП (4–9) не используется как правило отчётности.
         self.assertEqual([(h[0], h[1] + 1, h[2] + 1) for h in r['hits']], [('6 возрастающих/убывающих', 3, 9)])
         self.assertTrue({3, 4, 5, 6, 7, 8} <= covered(r['hits'], '6 '))
 
