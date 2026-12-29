@@ -1,4 +1,4 @@
-"""OOT Web 1.1 — HTTP-слой (WSGI). Требования: Docs/Validation/URS-OOT-001.md."""
+"""OOT Web 1.1 — HTTP-слой (WSGI). Требования: Docs/Validation/URS-OOT-001.docx."""
 import os, sys, json, time, re, threading, traceback, mimetypes, secrets
 from http.cookies import SimpleCookie
 from pathlib import Path
