@@ -1,7 +1,7 @@
 ПРОТОКОЛ АВТОМАТИЗИРОВАННЫХ ТЕСТОВ OQ — OOT Web 1.1.0
-Дата и время (UTC): 2026-12-29T17:19:01+00:00
+Дата и время (UTC): 2026-12-29T17:48:59+00:00
 Python: 3.14.0; ОС: Windows-11-10.0.26300-SP0
-Манифест: 13 файлов; SHA-256 MANIFEST.sha256: 0a851555b9f1e6515db9814898c533cf3130283a30257b13512c4ef29bb58a5b
+Манифест: 13 файлов; SHA-256 MANIFEST.sha256: 74d8910e6bfaaa526b067329a6f4784419a90e5cdb7841ef3640744b7a52e57f
 Проверка манифеста: расхождений нет
 Модули: test_core, test_web, test_web2, test_gmp, test_gmp2
 Выполнено тестов: 72; ошибок: 0; отказов: 0; пропущено: 0; время: 28.1 с
@@ -82,6 +82,6 @@ test_oq_ses_02_deactivated_user_loses_session (test_gmp2.PasswordSessionTests.te
 test_oq_ses_03_token_not_stored_plain (test_gmp2.PasswordSessionTests.test_oq_ses_03_token_not_stored_plain) ... ok
 
 ----------------------------------------------------------------------
-Ran 72 tests in 27.828s
+Ran 72 tests in 27.862s
 
 OK

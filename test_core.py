@@ -1,12 +1,12 @@
-"""Тесты расчётного ядра OOT (OQ-CALC-*). Эталоны — примеры СОП (Statistica)
+"""Тесты расчётного ядра OOT (OQ-CALC-*). Эталоны — контрольные наборы
 и независимая «наивная» реализация критериев СТБ 1505-2015 (6/14/15 точек), с которой сверяется oot_core."""
 import unittest, random, math
 import oot_core as c
 
-# Пример СОП № 1, 13 серий. Statistica: X=30,008; σ=0,64251; UCL=31,935; LCL=28,080; критерии — OK.
-SOP_A = [30, 30.3, 29.8, 29.2, 31.1, 30, 29.6, 29.6, 30.9, 31.1, 30.3, 29.5, 28.7]
-# Пример СОП № 2, 13 серий. Statistica: X=6,4154; σ=0,20679; UCL=7,0357; LCL=5,7950; критерий «6 точек»: от 4 до 9.
-SOP_B = [6.4, 6.2, 6, 6.1, 6.2, 6.4, 6.5, 6.6, 6.7, 6.6, 6.8, 6.1, 6.8]
+# Набор A, 13 серий. Эталон: X=30,008; σ=0,64251; UCL=31,935; LCL=28,080; критерии — OK.
+REF_A = [30, 30.3, 29.8, 29.2, 31.1, 30, 29.6, 29.6, 30.9, 31.1, 30.3, 29.5, 28.7]
+# Набор B, 13 серий. Эталон: X=6,4154; σ=0,20679; UCL=7,0357; LCL=5,7950; критерий «6 точек» — вся серия 3–9.
+REF_B = [6.4, 6.2, 6, 6.1, 6.2, 6.4, 6.5, 6.6, 6.7, 6.6, 6.8, 6.1, 6.8]
 
 
 def rows(v):
@@ -45,17 +45,17 @@ def covered(hits, prefix):
 
 class CoreTests(unittest.TestCase):
     def test_oq_calc_01_sop_example_a(self):
-        r = c.analyze(rows(SOP_A), 'mr')
+        r = c.analyze(rows(REF_A), 'mr')
         self.assertAlmostEqual(r['mean'], 30.008, places=3); self.assertAlmostEqual(r['sigma'], 0.64251, places=5)
         self.assertAlmostEqual(r['mean'] + 3 * r['sigma'], 31.935, places=3); self.assertAlmostEqual(r['mean'] - 3 * r['sigma'], 28.080, places=3)
         self.assertEqual(r['hits'], []); self.assertEqual(r['bad'], [])
 
     def test_oq_calc_02_sop_example_b_trend(self):
-        r = c.analyze(rows(SOP_B), 'mr')
+        r = c.analyze(rows(REF_B), 'mr')
         self.assertAlmostEqual(r['mean'], 6.4154, places=4); self.assertAlmostEqual(r['sigma'], 0.20679, places=5)
         self.assertAlmostEqual(r['mean'] + 3 * r['sigma'], 7.0357, places=4); self.assertAlmostEqual(r['mean'] - 3 * r['sigma'], 5.7950, places=4)
-        # DEV-001 закрыто решением предприятия: ряд 6,0→6,1→6,2→6,4→6,5→6,6→6,7 (точки 3–9) возрастает непрерывно, 7 точек.
-        # Приложение сообщает всю непрерывную серию (3–9). Указание Statistica в СОП (4–9) не используется как правило отчётности.
+        # DEV-001 закрыто: ряд 6,0→6,1→6,2→6,4→6,5→6,6→6,7 (точки 3–9) возрастает непрерывно, 7 точек.
+        # В протокол записывается вся непрерывная серия (3–9). Более узкий диапазон 4–9 не используется.
         self.assertEqual([(h[0], h[1] + 1, h[2] + 1) for h in r['hits']], [('6 возрастающих/убывающих', 3, 9)])
         self.assertTrue({3, 4, 5, 6, 7, 8} <= covered(r['hits'], '6 '))
 
